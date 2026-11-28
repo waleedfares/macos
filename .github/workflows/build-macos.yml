@@ -41,7 +41,7 @@ jobs:
           plutil -lint "$app/Contents/Info.plist"
           lipo -create target/{aarch64,x86_64}-apple-darwin/release/question_solver -output "$binary"
           chmod +x "$binary"
-          lipo -verify_arch arm64 x86_64 "$binary"
+          lipo "$binary" -verify_arch arm64 x86_64
           codesign --force --sign - "$app"
           codesign --verify --strict --verbose=2 "$app"
           ditto -c -k --keepParent "$app" dist/Question-Solver-macOS.zip
