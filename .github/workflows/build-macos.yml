@@ -1,0 +1,53 @@
+name: Build macOS
+
+on:
+  push:
+    paths:
+      - 'macos/**'
+      - '.github/workflows/build-macos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: macos
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install Rust targets
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup override set stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Test
+        run: cargo test --locked
+      - name: Build release binaries
+        run: |
+          cargo build --locked --release --target aarch64-apple-darwin
+          cargo build --locked --release --target x86_64-apple-darwin
+      - name: Bundle and verify app
+        run: |
+          set -euo pipefail
+          app='dist/Question Solver.app'
+          binary="$app/Contents/MacOS/question_solver"
+          mkdir -p "$app/Contents/MacOS"
+          cp native/Info.plist "$app/Contents/Info.plist"
+          plutil -lint "$app/Contents/Info.plist"
+          lipo -create target/{aarch64,x86_64}-apple-darwin/release/question_solver -output "$binary"
+          chmod +x "$binary"
+          lipo -verify_arch arm64 x86_64 "$binary"
+          codesign --force --sign - "$app"
+          codesign --verify --strict --verbose=2 "$app"
+          ditto -c -k --keepParent "$app" dist/Question-Solver-macOS.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Question-Solver-macOS
+          path: macos/dist/Question-Solver-macOS.zip
+          if-no-files-found: error
+          compression-level: 0
